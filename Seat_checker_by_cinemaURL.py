@@ -2,6 +2,7 @@
 
 Usage:
     python Seat_checker_by_cinemaURL.py <cinema-showtimes-url>
+    python Seat_checker_by_cinemaURL.py <cinema-showtimes-url> AOT,DOLBY,Telugu
     python Seat_checker_by_cinemaURL.py <cinema-showtimes-url> --rows J K L
     python Seat_checker_by_cinemaURL.py <cinema-showtimes-url> --choose 3
 
@@ -12,6 +13,7 @@ Setup:
 
 import argparse
 import asyncio
+import html
 import re
 from datetime import datetime
 
@@ -37,10 +39,30 @@ SHOWS_JS = r"""
 """
 
 
-def print_shows(shows: list[dict]) -> None:
-    print("\nAvailable showtimes:")
+def format_show(show: dict) -> str:
+    return f"{show['movie']} | {show['time']} | {show['format']} | {show['marker']} marker"
+
+
+def print_shows(shows: list[dict], title: str = "Available showtimes:") -> None:
+    print(f"\n{title}")
     for index, show in enumerate(shows, start=1):
-        print(f"{index:>2}. {show['movie']} | {show['time']} | {show['format']} | {show['marker']} marker")
+        print(f"{index:>2}. {format_show(show)}")
+
+
+def parse_keywords(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    words = [word.strip() for word in raw.split(",") if word.strip()]
+    if len(words) > 3:
+        raise ValueError("Provide at most 3 comma-separated keywords.")
+    return words
+
+
+def filter_shows(shows: list[dict], keywords: list[str]) -> list[dict]:
+    if not keywords:
+        return shows
+    lowered = [word.lower() for word in keywords]
+    return [show for show in shows if all(word in format_show(show).lower() for word in lowered)]
 
 
 def choose_show(shows: list[dict], requested: int | None) -> int:
@@ -63,6 +85,7 @@ def choose_show(shows: list[dict], requested: int | None) -> int:
 async def main() -> None:
     parser = argparse.ArgumentParser(description="Choose a BookMyShow showtime and check seat availability.")
     parser.add_argument("url", help="BookMyShow cinema showtimes URL")
+    parser.add_argument("keywords", nargs="?", help="Optional comma-separated keywords (max 3) to filter showtimes and send to Telegram")
     parser.add_argument("--choose", type=int, help="Select a show by its number instead of prompting")
     parser.add_argument("--rows", nargs="+", help="Rows to check; omit to report all rows")
     parser.add_argument("--timeout", type=int, default=30, help="Seconds to wait for the seat layout")
@@ -70,6 +93,10 @@ async def main() -> None:
     parser.add_argument("--telegram-token", help="Telegram Bot Token")
     parser.add_argument("--telegram-chat-id", help="Telegram Chat ID")
     args = parser.parse_args()
+    try:
+        keywords = parse_keywords(args.keywords)
+    except ValueError as error:
+        parser.error(str(error))
 
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(
@@ -96,6 +123,24 @@ async def main() -> None:
             shows = await page.evaluate(SHOWS_JS)
             if not shows:
                 print("No showtimes found on this cinema page.")
+                return
+
+            if keywords:
+                matched_shows = filter_shows(shows, keywords)
+                if not matched_shows:
+                    print(f"No showtimes matched keywords: {', '.join(keywords)}")
+                    return
+                print_shows(matched_shows, "Matching showtimes:")
+                lines = [
+                    f"{index}. {html.escape(format_show(show))}"
+                    for index, show in enumerate(matched_shows, start=1)
+                ]
+                alert_msg = (
+                    f"🎬 <b>BookMyShow Matching Showtimes ({html.escape(', '.join(keywords))})</b>\n"
+                    + "\n".join(lines)
+                    + f"\n🔗 <a href='{html.escape(args.url, quote=True)}'>Cinema Link</a>"
+                )
+                telegram_notifier.send_telegram_notification(alert_msg, args.telegram_token, args.telegram_chat_id)
                 return
 
             print_shows(shows)
@@ -128,7 +173,10 @@ async def main() -> None:
                 total_free_seats = {r: seats for r, seats in current.items() if seats}
                 if total_free_seats:
                     summary_str = ", ".join(f"Row {r}: {', '.join(f'{r}{s}' for s in seats)}" for r, seats in total_free_seats.items())
-                    alert_msg = f"🎟️ <b>BookMyShow Seat Alert!</b>\n{summary_str}\n🔗 <a href='{seat_url}'>Show Link</a>"
+                    alert_msg = (
+                        f"🎟️ <b>BookMyShow Seat Alert!</b>\n{html.escape(summary_str)}"
+                        f"\n🔗 <a href='{html.escape(seat_url, quote=True)}'>Show Link</a>"
+                    )
                     telegram_notifier.send_telegram_notification(alert_msg, args.telegram_token, args.telegram_chat_id)
         finally:
             await browser.close()

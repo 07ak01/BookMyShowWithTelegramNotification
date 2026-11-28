@@ -136,6 +136,27 @@ You can get a Telegram message whenever seats are available.
      ```
      *(Open a new terminal window after running these so the saved variables take effect.)*
 
+### Use the Telegram Bot to Start Checks
+
+With `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` configured, start the listener from the project folder:
+
+```powershell
+python telegram_bot_listener.py
+```
+
+Keep the listener running while you use the bot. Send `help`, `commands`, or `show commands` to get the supported command formats:
+
+```text
+ShowTime, <seat-layout-url>, rows I J K --120
+CinemaDate, <theater-dateURL>, ramayana,hindi,pcx --60
+```
+
+- `ShowTime` checks the specified seat-layout URL and rows. The optional `--120` suffix repeats the check every 120 seconds.
+- `CinemaDate` filters a cinema's available showtimes by all supplied comma-separated keywords (case-insensitive). The optional `--60` suffix repeats the check every 60 seconds.
+- The first periodic check starts immediately. Send `STOP` to stop the active periodic check; the command is case-insensitive. Starting another periodic command replaces the current one.
+- Only messages from the configured `TELEGRAM_CHAT_ID` are processed. Incoming Telegram messages are printed in the listener console.
+- Checks run sequentially, not in parallel. If a browser check takes longer than its interval, missed intervals are skipped rather than starting overlapping browser sessions.
+
 ---
 
 ## Command-Line Options

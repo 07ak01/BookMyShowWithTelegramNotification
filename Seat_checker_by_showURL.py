@@ -13,6 +13,7 @@ Setup:
 
 import argparse
 import asyncio
+import html
 import re
 import sys
 from datetime import datetime
@@ -262,7 +263,10 @@ async def main() -> None:
                     total_free_seats = {r: seats for r, seats in current.items() if seats}
                     if total_free_seats:
                         summary_str = ", ".join(f"Row {r}: {', '.join(f'{r}{s}' for s in seats)}" for r, seats in total_free_seats.items())
-                        alert_msg = f"🎟️ <b>BookMyShow Seat Alert!</b>\n{summary_str}\n🔗 <a href='{url}'>Show Link</a>"
+                        alert_msg = (
+                            f"🎟️ <b>BookMyShow Seat Alert!</b>\n{html.escape(summary_str)}"
+                            f"\n🔗 <a href='{html.escape(url, quote=True)}'>Show Link</a>"
+                        )
                         telegram_notifier.send_telegram_notification(alert_msg, args.telegram_token, args.telegram_chat_id)
 
                     if previous is not None:
@@ -271,7 +275,11 @@ async def main() -> None:
                         for r, seats in newly_free.items():
                             if seats:
                                 print(f"NEW in row {r}: {', '.join(f'{r}{s}' for s in seats)}\a")
-                                new_msg = f"🚨 <b>New Seats Freed Up!</b>\nRow {r}: {', '.join(f'{r}{s}' for s in seats)}\n🔗 <a href='{url}'>Show Link</a>"
+                                new_msg = (
+                                    f"🚨 <b>New Seats Freed Up!</b>\nRow {html.escape(r)}: "
+                                    f"{html.escape(', '.join(f'{r}{s}' for s in seats))}"
+                                    f"\n🔗 <a href='{html.escape(url, quote=True)}'>Show Link</a>"
+                                )
                                 telegram_notifier.send_telegram_notification(new_msg, args.telegram_token, args.telegram_chat_id)
 
                 previous = current if current is not None else previous

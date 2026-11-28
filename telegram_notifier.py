@@ -1,6 +1,7 @@
 """Telegram notification module for BookMyShow seat checkers."""
 
 import os
+import urllib.error
 import urllib.request
 import json
 try:
@@ -55,5 +56,8 @@ def send_telegram_notification(message: str, token: str | None = None, chat_id: 
             else:
                 print("✅ Telegram notification sent successfully!")
                 
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", errors="replace").strip()
+        print(f"💥 Telegram API error (HTTP {e.code}): {detail or e.reason}")
     except Exception as e:
         print(f"💥 Error sending Telegram notification: {e}")
